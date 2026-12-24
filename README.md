@@ -166,7 +166,7 @@ HTTP 接口：
 - **字体**：双栏 PDF 自动探测 Windows / Linux / macOS 常见中英文字体；全部缺失时回退 reportlab 内置 `STSong-Light`（无需字体文件的 CID 字体，部分阅读器需安装亚洲字体包）。
 - **仅面向扫描书籍**：原生带文字层 PDF 未做原位回填，仍按图片/分片方式重新 OCR。
 - **`thinking: disabled` 为 DeepSeek 专有字段**：若把 `base_url` 换成其他兼容接口，请确认该字段是否被接受。
-- 单文件工具 `booktranslate.py` 约 700 行，尚无 pip 包与 `pyproject.toml`。
+- 单文件工具 `booktranslate.py` 约 800 行，尚无 pip 包与 `pyproject.toml`。
 
 ## 项目结构
 
