@@ -85,6 +85,8 @@ def run_job(job_id: str, params: dict) -> None:
             "glossary": parse_glossary(params.get("glossary_text", "")),
             "chunk_pages": int(params.get("chunk_pages") or 25),
             "concurrency": int(params.get("concurrency") or 3),
+            # 网页端始终提供三种下载产物（核心库默认只出双栏 PDF）
+            "output": {"bilingual_md": True, "translation_md": True, "dual_pdf": True},
         }
         bt.translate_book(
             job["pdf_path"], job["out_dir"],

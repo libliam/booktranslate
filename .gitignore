@@ -16,6 +16,8 @@ out/
 # 本地试译数据、旧版脚本与工作区内部文件（不入库）
 _local/
 .workbuddy/
+book_config.json
+book_full/
 
 # 系统文件
 .DS_Store

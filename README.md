@@ -8,7 +8,7 @@
 
 ```
 PDF 分片 → DeepSeek OCR → 版面后处理 → deepseek-flash 逐段翻译
-        → 左右双栏对照 PDF / 逐段对照 Markdown / 纯中文译文
+        → 左右双栏对照 PDF（另可选逐段对照 Markdown / 纯中文译文）
 ```
 
 不需要本地 GPU，也不需要自己部署 OCR 模型：识别与翻译都调用 DeepSeek 远程 API，本机只做排版后处理与产物渲染。
@@ -102,18 +102,26 @@ python booktranslate.py -i book.pdf -o out/book                    # 满意后�
 
 ```
 out/book/
-├── bilingual_dual.pdf      # A4 横向左右双栏对照：左原文、右译文，按句对齐分块，避免跨页大片留白
-├── bilingual.md            # 逐段对照 Markdown（原文 / 译文交替），适合审校、导入笔记软件
-├── translation.md          # 纯中文译文 Markdown
+├── bilingual_dual.pdf      # 默认产物：A4 横向左右双栏对照，左原文、右译文，按句对齐分块，避免跨页大片留白
 └── work/                   # 缓存目录：ocr/ 分片结果、ocr_pages_*.json、paragraphs_v2_*.json、translations_v2_*.json
 ```
+
+**默认只生成双栏对照 PDF。** 需要逐段对照 Markdown 或纯译文 Markdown 时，在配置里显式打开（`configs/example.book.json` 已三种全开；网页版默认三种全出）：
+
+```json
+{
+  "output": {"bilingual_md": true, "translation_md": true, "dual_pdf": true}
+}
+```
+
+开启后输出目录会多出 `bilingual.md`（原文 / 译文逐段交替，适合审校和导入笔记软件）与 `translation.md`（纯中文译文）。
 
 `work/` 既是缓存也是断点续传的依据：任务中断后，**重跑同一条命令**即可，只会补缺失的翻译；`--stage` 可分阶段执行：
 
 ```bash
 python booktranslate.py -i book.pdf -o out/book --stage ocr        # 只跑 OCR + 版面整理（可先检查质量）
 python booktranslate.py -i book.pdf -o out/book --stage translate  # 复用 OCR 缓存，只翻译
-python booktranslate.py -i book.pdf -o out/book --stage export     # 用已有译文重新渲染产物（不调 API）
+python booktranslate.py -i book.pdf -o out/book --stage export     # 直接复用译文缓存重新渲染产物（不调 API）
 ```
 
 ## 命令参数
@@ -152,9 +160,10 @@ python booktranslate.py -i book.pdf -o out/book --config configs/example.book.js
 | `glossary` | `{}` | 术语表 `{"原文": "译文"}`，翻译时强制统一译名 |
 | `header_patterns` | `[]` | 额外的页眉/页脚正则，命中即整行剔除（自动识别之外的补充） |
 | `use_context` | `true` | 翻译时附带前段末尾作为语境，改善指代 |
-| `output.bilingual_md` | `true` | 输出逐段对照 Markdown |
-| `output.translation_md` | `true` | 输出纯译文 Markdown |
-| `output.dual_pdf` | `true` | 输出左右双栏对照 PDF |
+| `source_lang` | `en` | 原文语种。原文为拉丁语系（en/fr/de/es/it/pt/la）时，整段几乎全中文的 OCR 幻觉段会被丢弃；原文本身是中文请设为 `zh` |
+| `output.bilingual_md` | `false` | 输出逐段对照 Markdown（默认关闭，按需开启） |
+| `output.translation_md` | `false` | 输出纯译文 Markdown（默认关闭，按需开启） |
+| `output.dual_pdf` | `true` | 输出左右双栏对照 PDF（默认唯一产物） |
 
 常用场景：
 
@@ -163,7 +172,9 @@ python booktranslate.py -i book.pdf -o out/book --config configs/example.book.js
 | 统一人名/术语译名 | 在 `glossary` 中列出，如 `"Attachment": "依恋"` |
 | 翻译小说 | `"style": "novel"` |
 | 某行页眉总是被翻译进正文 | 把该行写进 `header_patterns`（正则） |
-| 只要 Markdown 不要 PDF | `"output": {"dual_pdf": false}` |
+| 额外要 Markdown 对照稿 | `"output": {"bilingual_md": true, "translation_md": true}` |
+| 只要 Markdown 不要 PDF | `"output": {"dual_pdf": false, "bilingual_md": true, "translation_md": true}` |
+| 原书本身是中文 | `"source_lang": "zh"`（关闭异语幻觉段过滤） |
 | 网络慢、想少并发 | `"concurrency": 2`；想更快可调到 `5`（注意接口限流） |
 
 ## Web 界面（可选）
@@ -197,19 +208,25 @@ flowchart LR
     C -->|finish_reason=length| C1[拆半重试 / 渲染切片兜底]
     C --> D[版面后处理<br/>去页眉页码 · 空行分段 · 跨页合并 · 小标题识别]
     D --> E[deepseek-flash 逐段翻译<br/>术语表 · 文风 · 前段语境]
-    E --> F1[对照 Markdown]
-    E --> F2[纯译文 Markdown]
-    E --> F3[双栏对照 PDF]
+    E --> F1[对照 Markdown（可选）]
+    E --> F2[纯译文 Markdown（可选）]
+    E --> F3[双栏对照 PDF（默认）]
     D -. 落盘 .-> W[(work/ 缓存)]
     E -. 落盘 .-> W
 ```
 
 几个实现要点：
 
-- **OCR 容错**：某分片出现 `finish_reason=length` 时自动拆半重试；单页仍超限时渲染为图、纵向切片分别识别再拼接去重。
-- **版面后处理**：自动统计跨页重复的页首/页尾短行作为页眉页脚剔除；纯数字页码剔除；**OCR 输出中的空行视为段落边界**；上一页末尾无句末标点且下一页开头为正文时合并为跨页续段，并还原行尾连字符断词；满足「不含句末标点 + 不超过 85 字符 + 不超过 11 词」的短行识别为小标题。
-- **翻译**：逐段（超长段按句切分）请求，显式传 `thinking: disabled` 关闭思考模式，并附带上段末尾 120 字符作为语境；译文按段落索引缓存，支持中断续传。
-- **双栏 PDF**：按句数/字符比例切分长段，使左右两栏逐块对齐，避免整段被推到下一页造成大片留白。
+- **OCR 容错**：某分片出现 `finish_reason=length` 时自动拆半重试；单页仍超限时渲染为图、纵向切片分别识别再拼接去重，并修正切片页页码被二次偏移的问题。
+- **版面后处理**（按顺序执行）：
+  1. 剔除跨页重复的页首/页尾短行（页眉页脚）与纯数字页码，空行即段落边界；
+  2. 过滤 OCR 垃圾块（空白页被幻觉出的成片 `•` 符号、空表格标记）与异语幻觉段（`source_lang` 判定），过滤在跨页合并**之前**完成，避免垃圾行粘上下一页正文；
+  3. 合并跨页续段、还原行尾连字符断词；
+  4. 合并同一页相邻的短标题行（封面/扉页折行书名、署名行，OCR 粘连的 `WhyYou` 会还原空格；目录条目除外），整段作为一句翻译；
+  5. 丢弃与同页正文重复的大字强调语碎片，把折成多行的同一短句合并为整句；
+  6. 小标题识别：不含句末标点、不超过 85 字符且不超过 11 词的短行；OCR 带入的 `#` 标题标记会被清理。
+- **翻译**：逐段（超长段按句切分）请求，显式传 `thinking: disabled` 关闭思考模式；前段语境以上下文轮次（user/assistant 对）传入，避免模型把语境复述进译文；译文按**原文内容 SHA-1 哈希**缓存，段落顺序或后处理规则调整后，文本未变的段落仍可复用缓存。
+- **双栏 PDF**：按句数/字符比例切分长段，使左右两栏逐块对齐；无标点的超长连排块按词硬切，避免单个表格行高过一页；脚注标记 `\(^6\)` / `⁶` 统一渲染为排版上标。
 
 ## 费用与耗时参考
 
@@ -237,7 +254,7 @@ flowchart LR
 通常是密排页触发了 OCR 长度上限。确认已安装 `pypdfium2`（会自动切片兜底）；仍不理想时，用 `--pages` 单独处理该页并调小 `chunk_pages`。
 
 **翻译到一半中断了**
-重跑同一条命令即可，已完成的片段有缓存。想完全重来：删掉 `out/book/work/`（全重跑）；只想重做 OCR：加 `--force-ocr`；只换导出格式：改配置后 `--stage export`。
+重跑同一条命令即可，已完成的片段有缓存。想完全重来：删掉 `out/book/work/`（全重跑）；只想重做 OCR：加 `--force-ocr`；只换导出格式/开关 Markdown：改配置后 `--stage export`（直接复用译文缓存，不调 API）。
 
 **PDF 里中文显示为方块/乱码**
 双栏 PDF 会自动探测 Windows / Linux / macOS 常见中英文字体；全部缺失时回退到 reportlab 内置 `STSong-Light`。若阅读器不显示，请安装任意中文字体（如 Noto Sans CJK / 微软雅黑 / 黑体）后重新 `--stage export`。
@@ -249,15 +266,15 @@ flowchart LR
 当前产物只有 Markdown 与 PDF；Markdown 可用 Pandoc 等工具自行转 Word/EPUB。
 
 **升级后旧缓存还能用吗？**
-缓存文件名带格式版本号（当前 `v2`，空行即段落边界）。旧版 `paragraphs_*.json` / `translations_*.json` 不会被混用；重跑 `--stage ocr` 会复用 `work/ocr/` 分片缓存，不重复计费。
+段落缓存文件名带格式版本号（当前 `v2`，空行即段落边界），旧版 `paragraphs_*.json` 不会被混用。译文缓存（`translations_v2_*.json`）以原文内容哈希为键：只要某段原文文本没变（哪怕后处理规则调整、段落顺序变化）就能直接复用；文本变化的段落会自动重新翻译，不会错位。重跑 `--stage ocr` 会复用 `work/ocr/` 分片缓存，不重复计费。
 
 ## 已知限制
 
-- **标题识别是启发式**：纯小说中独立的短句可能被误判为小标题；本工具更擅长带大量小标题的非虚构/报告类书籍。
+- **版面规则是启发式的**：小标题识别、相邻标题合并、强调语去重、折行整句合并都可能有个别误判；异语幻觉段过滤只对拉丁语系原文生效（中文等原文请设 `source_lang` 关闭）。本工具更擅长带大量小标题的非虚构/报告类书籍，纯小说中独立短句可能被误判为小标题。
 - **仅面向扫描书籍**：原生带文字层的 PDF 也会按图片方式重新 OCR，不做原位回填。
 - **OCR 质量取决于扫描件**：模糊、倾斜严重处可能残留 `[OCR 未识别]` 占位并跳过翻译，不会凭空补写。
 - **`thinking: disabled` 为 DeepSeek 专有字段**：若把 `base_url` 换成其他兼容接口，请确认对方接受该字段。
-- 单文件工具 `booktranslate.py` 约 800 行，暂未提供 pip 包 / `pyproject.toml`。
+- 单文件工具 `booktranslate.py` 约 1100 行，暂未提供 pip 包 / `pyproject.toml`。
 
 ## 项目结构
 
@@ -274,7 +291,7 @@ booktranslate/
 │   ├── make_demo.py           # 离线生成演示产物（无需 API Key）
 │   └── demo/                  # 演示用双语 Markdown / 双栏 PDF / 预览图
 ├── tests/
-│   └── test_booktranslate.py  # 22 个离线单元测试（unittest，无网络依赖）
+│   └── test_booktranslate.py  # 37 个离线单元测试（unittest，无网络依赖）
 ├── .github/workflows/ci.yml   # GitHub Actions：3.10 / 3.12 / 3.13 跑测试
 ├── requirements.txt
 ├── LICENSE                    # MIT
@@ -284,11 +301,11 @@ booktranslate/
 ## 开发与测试
 
 ```bash
-python -m unittest discover -s tests -v     # 22 个离线测试，不调用任何 API
+python -m unittest discover -s tests -v     # 37 个离线测试，不调用任何 API
 python examples/make_demo.py                # 重新生成 examples/demo/ 下的示例产物
 ```
 
-测试覆盖：配置合并、页眉页码剔除、空行分段、跨页续段与连字符还原、小标题识别、提示词与术语表、译文对齐切分、Markdown/PDF 渲染、无字体环境回退、`stage=export` 离线导出、旧版段落缓存拒绝。CI 会在每次 push / PR 时于 Python 3.10、3.12、3.13 上运行同一套测试。
+测试覆盖：配置默认值与合并、页眉页码剔除、空行分段、跨页续段与连字符还原、小标题识别与相邻标题合并、OCR 垃圾块/异语幻觉过滤、强调语去重、折行整句合并、脚注上标与 `#` 标题标记清理、提示词与术语表、译文对齐切分（含无标点长块硬切）、Markdown/PDF 渲染、无字体环境回退、内容哈希译文缓存与 `stage=export` 离线导出、旧版段落缓存拒绝。CI 会在每次 push / PR 时于 Python 3.10、3.12、3.13 上运行同一套测试。
 
 ## Roadmap
 
@@ -310,4 +327,4 @@ python examples/make_demo.py                # 重新生成 examples/demo/ 下的
 
 ## English summary
 
-**booktranslate** turns scanned foreign-language book PDFs into Chinese bilingual editions. Pipeline: PDF chunking → DeepSeek OCR API → layout post-processing (running header/footer & page-number removal, blank-line paragraph splitting, cross-page paragraph merging, hyphen rejoin, heading detection) → paragraph-by-paragraph translation with `deepseek-flash` (glossary, style presets, context window, resume-safe cache) → side-by-side dual-column PDF plus bilingual and translated Markdown. A zero-dependency local web UI lives in `web/`. Requirements: Python 3.10+, `pip install -r requirements.txt`, a DeepSeek API key in `DEEPSEEK_API_KEY`, then `python booktranslate.py -i your_book.pdf`. No book content is bundled; only a public-domain demo excerpt (Alice in Wonderland, 1865) is included for preview.
+**booktranslate** turns scanned foreign-language book PDFs into Chinese bilingual editions. Pipeline: PDF chunking → DeepSeek OCR API → layout post-processing (running header/footer & page-number removal, blank-line paragraph splitting, OCR-garbage / wrong-language filtering, cross-page paragraph merging, hyphen rejoin, heading merge & detection, duplicate callout removal, wrapped-line merging) → paragraph-by-paragraph translation with `deepseek-flash` (glossary, style presets, context window, content-hash resume-safe cache) → side-by-side dual-column PDF (Markdown outputs optional). A zero-dependency local web UI lives in `web/`. Requirements: Python 3.10+, `pip install -r requirements.txt`, a DeepSeek API key in `DEEPSEEK_API_KEY`, then `python booktranslate.py -i your_book.pdf`. No book content is bundled; only a public-domain demo excerpt (Alice in Wonderland, 1865) is included for preview.

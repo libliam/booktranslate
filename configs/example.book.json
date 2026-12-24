@@ -6,6 +6,7 @@
   "concurrency": 3,
   "temperature": 0.3,
   "use_context": true,
+  "source_lang": "en",
   "glossary": {
     "Attachment": "依恋",
     "Mindfulness": "正念",
