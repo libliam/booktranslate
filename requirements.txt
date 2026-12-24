@@ -1,0 +1,7 @@
+# 核心依赖（OCR 与翻译均走 DeepSeek 远程 API，本地无需 GPU / 大型模型）
+pypdf>=5.0
+requests>=2.31
+reportlab>=4.0
+
+# 可选：少数密排页触发 OCR 长度上限时，用 pypdfium2 渲染成图后切片兜底识别
+pypdfium2>=4.0

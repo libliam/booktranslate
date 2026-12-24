@@ -1,0 +1,22 @@
+{
+  "style": "nonfiction",
+  "model": "deepseek-flash",
+  "chunk_pages": 25,
+  "max_chars_per_request": 1800,
+  "concurrency": 3,
+  "temperature": 0.3,
+  "use_context": true,
+  "glossary": {
+    "Attachment": "依恋",
+    "Mindfulness": "正念",
+    "Appendix A": "附录 A"
+  },
+  "header_patterns": [
+    "^The Sample Book$"
+  ],
+  "output": {
+    "bilingual_md": true,
+    "translation_md": true,
+    "dual_pdf": true
+  }
+}

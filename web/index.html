@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书籍双语对照翻译</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-soft:#eff6ff;--ok:#047857;--err:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:22px;font-weight:600;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+.step{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;margin:0 0 14px}
+.num{width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+label{display:block;font-weight:500;margin:12px 0 6px}
+input[type=text],input[type=password],select,textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+textarea{min-height:88px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.hint{color:var(--muted);font-size:12px;margin:5px 0 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.drop{border:1.5px dashed #cbd5e1;border-radius:10px;padding:24px;text-align:center;cursor:pointer;background:#fafbfc;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop strong{color:var(--accent)}
+.fileinfo{margin-top:10px;font-size:13px;color:var(--ok)}
+button{font:inherit;font-weight:500;border-radius:8px;padding:10px 18px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:disabled{opacity:.5;cursor:not-allowed}
+button.mini{padding:5px 10px;font-size:12px}
+.bar{height:8px;background:#eef1f5;border-radius:99px;overflow:hidden;margin:10px 0}
+.fill{height:100%;width:0;background:var(--accent);transition:width .3s}
+.status{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.err{color:var(--err);margin-top:8px}
+.dl{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.dl a{display:inline-block;text-decoration:none;padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--accent);font-weight:500}
+.dl a:hover{background:var(--accent-soft)}
+.hide{display:none}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--muted);font-size:13px}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+@media(max-width:600px){.row{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>书籍双语对照翻译</h1>
+  <p class="sub">上传扫描版或电子版 PDF，使用 DeepSeek OCR 识别版面、deepseek-flash 逐段翻译，输出「原文 / 译文」对照 PDF 与 Markdown。</p>
+
+  <div class="card">
+    <p class="step"><span class="num">1</span>上传 PDF</p>
+    <div class="drop" id="drop"><strong>点击选择文件</strong>，或将 PDF 拖到这里<br><span class="hint">支持 100 MiB 以内、1000 页以内的 PDF</span></div>
+    <input type="file" id="file" accept="application/pdf,.pdf" class="hide">
+    <div class="fileinfo hide" id="fileinfo"></div>
+  </div>
+
+  <div class="card">
+    <p class="step"><span class="num">2</span>填写密钥与翻译设置</p>
+    <label for="apikey">DeepSeek API Key</label>
+    <input type="password" id="apikey" placeholder="sk-..." autocomplete="off">
+    <p class="hint">仅在当前任务内存中用于调用 DeepSeek，不写入文件、不保存到浏览器。</p>
+    <div class="row">
+      <div>
+        <label for="pages">页码范围（可选）</label>
+        <input type="text" id="pages" placeholder="留空处理全书，如 205-214">
+      </div>
+      <div>
+        <label for="style">文风</label>
+        <select id="style">
+          <option value="nonfiction">非虚构 / 论述</option>
+          <option value="novel">小说 / 叙事</option>
+          <option value="essay">散文 / 随笔</option>
+          <option value="biography">传记 / 回忆录</option>
+        </select>
+      </div>
+    </div>
+    <label for="glossary">术语表（可选，每行一条：<code>原文 = 译文</code>）</label>
+    <textarea id="glossary" placeholder="Attachment = 依恋&#10;Mindfulness = 正念"></textarea>
+    <details>
+      <summary>高级设置</summary>
+      <div class="row">
+        <div>
+          <label for="chunk">OCR 每片页数（建议 20–30）</label>
+          <input type="text" id="chunk" value="25">
+        </div>
+        <div>
+          <label for="conc">翻译并发数</label>
+          <input type="text" id="conc" value="3">
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <p class="step"><span class="num">3</span>开始处理</p>
+    <button class="primary" id="start" disabled>开始翻译</button>
+    <div id="progress" class="hide" style="margin-top:16px">
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <div class="status"><span id="msg">准备中</span><span id="pct">0%</span></div>
+      <div class="err hide" id="err"></div>
+    </div>
+    <div class="dl hide" id="downloads"></div>
+  </div>
+
+  <p class="foot">原件与文本将发送至 DeepSeek API 进行 OCR 与翻译 · 处理支持断点续传</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let jobId = null, timer = null;
+const drop = $('drop'), fileInput = $('file');
+
+function chooseFile(f){
+  if(!f) return;
+  if(!f.name.toLowerCase().endsWith('.pdf')){ alert('请选择 PDF 文件'); return; }
+  const fd = f;
+  $('fileinfo').textContent = '正在上传 ' + fd.name + ' ...';
+  $('fileinfo').classList.remove('hide');
+  $('start').disabled = true;
+  fetch('/api/upload?name=' + encodeURIComponent(fd.name), {method:'POST', body:fd})
+    .then(r => r.json().then(d => ({ok:r.ok, d})))
+    .then(({ok,d}) => {
+      if(!ok) throw new Error(d.error || '上传失败');
+      jobId = d.job_id;
+      $('fileinfo').textContent = '已上传：' + d.filename + '（' + d.pages + ' 页，' + (d.size/1048576).toFixed(1) + ' MB）';
+      $('start').disabled = false;
+      $('downloads').classList.add('hide');
+      $('err').classList.add('hide');
+    })
+    .catch(e => { $('fileinfo').textContent = '上传失败：' + e.message; });
+}
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => chooseFile(fileInput.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); chooseFile(e.dataTransfer.files[0]); };
+
+const STAGE = {uploaded:'已上传', queued:'排队中', ocr:'OCR 识别中', postprocess:'版面整理中', translate:'逐段翻译中', done:'处理完成', error:'处理失败'};
+function poll(){
+  fetch('/api/status/' + jobId).then(r => r.json()).then(d => {
+    $('progress').classList.remove('hide');
+    $('fill').style.width = (d.percent || 0) + '%';
+    $('pct').textContent = (d.percent || 0) + '%';
+    const detail = d.detail ? ' · ' + d.detail : '';
+    $('msg').textContent = (STAGE[d.stage] || d.status) + detail + (d.done && d.total ? ' (' + d.done + '/' + d.total + ')' : '');
+    if(d.status === 'error'){
+      $('err').textContent = '失败原因：' + d.message;
+      $('err').classList.remove('hide');
+      $('start').disabled = false;
+      clearInterval(timer);
+    } else if(d.status === 'done'){
+      clearInterval(timer);
+      $('start').disabled = false;
+      const dl = $('downloads');
+      dl.innerHTML = '';
+      const items = [['bilingual_dual.pdf','下载双栏对照 PDF'],['bilingual.md','下载逐段对照 Markdown'],['translation.md','下载纯中文译文']];
+      for(const [k,label] of items){
+        if(d.files[k]){
+          const a = document.createElement('a');
+          a.href = '/api/download/' + jobId + '/' + k;
+          a.textContent = label;
+          dl.appendChild(a);
+        }
+      }
+      dl.classList.remove('hide');
+    }
+  }).catch(() => {});
+}
+$('start').onclick = () => {
+  if(!jobId) return;
+  const key = $('apikey').value.trim();
+  if(!key){ alert('请填写 DeepSeek API Key'); return; }
+  $('start').disabled = true;
+  $('err').classList.add('hide');
+  $('downloads').classList.add('hide');
+  $('progress').classList.remove('hide');
+  $('fill').style.width = '0%';
+  fetch('/api/start', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      job_id: jobId, api_key: key,
+      pages: $('pages').value.trim(),
+      style: $('style').value,
+      glossary_text: $('glossary').value,
+      chunk_pages: $('chunk').value.trim() || 25,
+      concurrency: $('conc').value.trim() || 3
+    })
+  }).then(r => r.json().then(d => ({ok:r.ok, d})))
+    .then(({ok,d}) => {
+      if(!ok) throw new Error(d.error || '启动失败');
+      clearInterval(timer);
+      timer = setInterval(poll, 1500);
+      poll();
+    })
+    .catch(e => { $('err').textContent = e.message; $('err').classList.remove('hide'); $('start').disabled = false; });
+};
+</script>
+</body>
+</html>
